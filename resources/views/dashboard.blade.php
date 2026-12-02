@@ -35,6 +35,35 @@
                         </div>
                     </div>
 
+                    @php
+                        $myImpactInvestments = \App\Models\Project::whereIn('project_type', ['impact', 'investment'])
+                            ->whereIn('status', ['active', 'goal_reached'])
+                            ->whereHas('community.members', fn ($q) => $q->where('user_id', auth()->id())->where('status', 'active'))
+                            ->with('vault', 'community')
+                            ->latest()
+                            ->take(3)
+                            ->get();
+                    @endphp
+                    @if($myImpactInvestments->isNotEmpty())
+                        <div class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-4">
+                            <p class="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-3">Impact & Investments</p>
+                            <div class="space-y-2">
+                                @foreach($myImpactInvestments as $p)
+                                    <a href="{{ route('projects.show', [$p->community->slug, $p->id]) }}"
+                                    class="flex items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/60 transition">
+                                        <div class="min-w-0">
+                                            <p class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ $p->title }}</p>
+                                            <p class="text-xs text-gray-500">{{ $p->community->name }} · {{ ucfirst($p->project_type) }}</p>
+                                        </div>
+                                        <span class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
+                                            ₦{{ number_format($p->vault->balance ?? 0, 0) }}
+                                        </span>
+                                    </a>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+
                     {{-- Urgent Action Items --}}
                     @if((isset($pendingVotes) && $pendingVotes->count()) || (isset($pendingJoins) && $pendingJoins->count()))
                         <div class="space-y-2">

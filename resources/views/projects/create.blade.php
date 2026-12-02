@@ -22,6 +22,8 @@
                                 class="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl px-4 py-3">
                             <option value="goal">Goal — raise a target, then release</option>
                             <option value="rotational">Circle — members take turns collecting</option>
+                            <option value="impact">Impact — transparent community / cause vault</option>
+                            <option value="investment">Investment — buy units in a shared project</option>
                         </select>
                     </div>
 
@@ -56,6 +58,64 @@
                         </div>
                     </div>
 
+                    {{-- Impact fields --}}
+                    <div id="impact-fields" class="space-y-5 hidden">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Goal Amount (₦)</label>
+                            <input type="number" name="goal_amount" step="0.01" min="1000"
+                                   class="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl px-4 py-3">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Impact category</label>
+                            <select name="impact_category"
+                                    class="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl px-4 py-3">
+                                <option value="education">Education</option>
+                                <option value="health">Health</option>
+                                <option value="community">Community</option>
+                                <option value="welfare">Welfare</option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="checkbox" name="allow_anonymous" value="1" id="allow_anonymous"
+                                   class="rounded border-gray-300">
+                            <label for="allow_anonymous" class="text-sm text-gray-700 dark:text-gray-300">Allow anonymous contributions</label>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="checkbox" name="public_donor_feed" value="1" id="public_donor_feed" checked
+                                   class="rounded border-gray-300">
+                            <label for="public_donor_feed" class="text-sm text-gray-700 dark:text-gray-300">Show public donor feed</label>
+                        </div>
+                    </div>
+
+                    <div id="investment-fields" class="space-y-5 hidden">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Unit price (₦)</label>
+                        <input type="number" name="unit_price" step="0.01" min="100"
+                            class="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl px-4 py-3">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Total units available</label>
+                        <input type="number" name="total_units" min="1"
+                            class="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl px-4 py-3">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Category</label>
+                        <select name="investment_category"
+                                class="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl px-4 py-3">
+                            <option value="real_estate">Real Estate</option>
+                            <option value="agri">Agriculture</option>
+                            <option value="trade">Trade</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Maturity date (optional)</label>
+                        <input type="date" name="maturity_date"
+                            class="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl px-4 py-3">
+                    </div>
+                </div>
+
                     {{-- Rotational / Circle fields --}}
                     <div id="circle-fields" class="space-y-5 hidden">
                         <div class="grid grid-cols-2 gap-3">
@@ -84,28 +144,27 @@
                                 <input type="date" name="start_date"
                                        class="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl px-4 py-3">
                             </div>
-                            {{-- Rules --}}
-                            <div class="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Grace days</label>
-                                    <input type="number" name="grace_days" value="3" min="0" max="14"
-                                        class="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl px-4 py-3">
-                                </div>
-                                <div>
-                                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Late fee (₦)</label>
-                                    <input type="number" name="late_fee" value="0" step="0.01" min="0"
-                                        class="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl px-4 py-3">
-                                </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Grace days</label>
+                                <input type="number" name="grace_days" value="3" min="0" max="14"
+                                       class="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl px-4 py-3">
                             </div>
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">If someone misses a payment</label>
-                                <select name="missed_payment_action"
-                                        class="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl px-4 py-3">
-                                    <option value="mark">Mark as late only</option>
-                                    <option value="fine">Apply late fee</option>
-                                    <option value="remove">Remove from circle</option>
-                                </select>
+                                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Late fee (₦)</label>
+                                <input type="number" name="late_fee" value="0" step="0.01" min="0"
+                                       class="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl px-4 py-3">
                             </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">If someone misses a payment</label>
+                            <select name="missed_payment_action"
+                                    class="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl px-4 py-3">
+                                <option value="mark">Mark as late only</option>
+                                <option value="fine">Apply late fee</option>
+                                <option value="remove">Remove from circle</option>
+                            </select>
                         </div>
                     </div>
 
@@ -137,12 +196,16 @@
     <script>
         const typeSelect = document.getElementById('project_type');
         const goalFields = document.getElementById('goal-fields');
+        const impactFields = document.getElementById('impact-fields');
         const circleFields = document.getElementById('circle-fields');
+        const investmentFields = document.getElementById('investment-fields');
 
         function toggle() {
-            const isCircle = typeSelect.value === 'rotational';
-            goalFields.classList.toggle('hidden', isCircle);
-            circleFields.classList.toggle('hidden', !isCircle);
+            const type = typeSelect.value;
+            goalFields.classList.toggle('hidden', type !== 'goal');
+            impactFields.classList.toggle('hidden', type !== 'impact');
+            circleFields.classList.toggle('hidden', type !== 'rotational');
+            investmentFields.classList.toggle('hidden', type !== 'investment');
         }
         typeSelect.addEventListener('change', toggle);
         toggle();

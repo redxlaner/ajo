@@ -85,102 +85,94 @@
         </div>
     </nav>
 
-    <!-- Hero Section -->
-    <section class="relative overflow-hidden hero-grid">
-        <div class="absolute inset-0 pointer-events-none" aria-hidden="true">
-            <div class="absolute -top-24 left-1/2 -translate-x-1/2 w-[640px] h-[420px] bg-indigo-600/15 rounded-full blur-3xl"></div>
-        </div>
+        <!-- Hero Section -->
+        <section class="relative overflow-hidden hero-grid">
+            <div class="absolute inset-0 pointer-events-none" aria-hidden="true">
+                <div class="absolute -top-24 left-1/2 -translate-x-1/2 w-[640px] h-[420px] bg-indigo-600/15 rounded-full blur-3xl"></div>
+            </div>
 
-        <div class="relative max-w-6xl mx-auto px-4 sm:px-6 pt-14 pb-16 sm:pt-20 sm:pb-24">
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-14 items-center">
-                <div class="text-center lg:text-left max-w-xl mx-auto lg:mx-0">
+            <div class="relative max-w-6xl mx-auto px-4 sm:px-6 pt-14 pb-16 sm:pt-20 sm:pb-24">
+                <div class="text-center max-w-3xl mx-auto">
                     <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-semibold mb-6">
                         <span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse" aria-hidden="true"></span>
-                        Ajo Discovery — Join open teams or build your own.
+                        Transparent vaults for real causes and schemes
                     </div>
 
-                    <h1 class="text-4xl sm:text-5xl font-extrabold text-white leading-[1.12] tracking-tight text-balance">
-                        Your goal deserves more than a group chat.
+                    <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white leading-[1.1] tracking-tight">
+                        Fund real impact.<br class="hidden sm:block"> Invest with your people.
                     </h1>
 
-                    {{-- Hero paragraph --}}
-                    <p class="mt-5 text-base sm:text-lg text-slate-300 leading-relaxed text-pretty">
-                        Pool money with people you trust, or join an open circle. Live ledger, locked vault, and a clear goal — not a group chat.
+                    <p class="mt-5 text-base sm:text-lg text-slate-300 leading-relaxed">
+                        Ajo is the locked vault layer for social causes and investment schemes. Transparent. Collective. Simple.
                     </p>
 
-                    <div class="mt-8 flex flex-col sm:flex-row gap-3 justify-center lg:justify-start">
-                        @auth
-                            <a href="{{ route('discover') }}"
-                               class="inline-flex justify-center items-center px-7 py-3.5 min-h-[48px] bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl transition shadow-lg shadow-indigo-600/20">
-                                Find Open Circles
-                            </a>
-                            <a href="{{ route('teams.create') }}"
-                               class="inline-flex justify-center items-center px-7 py-3.5 min-h-[48px] bg-slate-800/80 hover:bg-slate-700 text-slate-200 font-medium rounded-xl border border-slate-700 transition">
-                                Host an Ajo
-                            </a>
-                        @else
-                            <a href="{{ route('discover') }}"
-                               class="inline-flex justify-center items-center px-7 py-3.5 min-h-[48px] bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl transition shadow-lg shadow-indigo-600/20">
-                                Find Open Circles
-                            </a>
-                            @if (Route::has('register'))
-                                <a href="{{ route('register') }}"
-                                   class="inline-flex justify-center items-center px-7 py-3.5 min-h-[48px] bg-slate-800/80 hover:bg-slate-700 text-slate-200 font-medium rounded-xl border border-slate-700 transition">
-                                    Host an Ajo
-                                </a>
-                            @endif
-                        @endauth
+                    <div class="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
+                        <a href="{{ route('impact.index') }}"
+                        class="inline-flex justify-center items-center px-7 py-3.5 min-h-[48px] bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl transition shadow-lg shadow-indigo-600/20">
+                            Browse Impact Projects
+                        </a>
+                        <a href="{{ route('discover') }}"
+                        class="inline-flex justify-center items-center px-7 py-3.5 min-h-[48px] bg-slate-800/80 hover:bg-slate-700 text-slate-200 font-medium rounded-xl border border-slate-700 transition">
+                            Explore Investment Schemes
+                        </a>
                     </div>
 
                     <p class="mt-5 text-xs sm:text-sm text-slate-400">
-                        Built for solitary savers &amp; trusted circles — Friends, SMEs, Diaspora, and Communities.
+                        Or <a href="{{ route('teams.create') }}" class="text-indigo-300 hover:text-white underline">start a private wealth team</a>
                     </p>
                 </div>
-
-                <!-- Hero Product UI Mock -->
-                <div class="relative mx-auto w-full max-w-md lg:max-w-none">
-                    <div class="rounded-2xl border border-slate-700/80 overflow-hidden shadow-2xl shadow-black/40 img-slot">
-                        <img src="{{ asset('images/hero-product.jpg') }}"
-                             alt="Ajo platform preview showing automated progress tracker, member receipts, and locked vault balance"
-                             class="w-full h-auto object-cover aspect-[4/3] sm:aspect-[5/4]"
-                             width="640"
-                             height="512"
-                             loading="eager"
-                             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                        
-                        <!-- Dynamic Fallback Preview -->
-                        <div class="hidden flex-col items-center justify-center p-8 min-h-[320px] bg-slate-900/90 text-left w-full space-y-4">
-                            <div class="w-full bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                                <div class="flex justify-between items-center">
-                                    <span class="text-xs font-semibold text-indigo-400 uppercase tracking-wider">Active Vault</span>
-                                    <span class="text-xs bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full">🔒 Vault Locked</span>
-                                </div>
-                                <h4 class="text-base font-bold text-white">Lagos Commercial Land Pool</h4>
-                                <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden">
-                                    <div class="bg-indigo-500 h-full w-[72%]"></div>
-                                </div>
-                                <div class="flex justify-between text-xs text-slate-400">
-                                    <span>Raised: ₦7,200,000</span>
-                                    <span>Target: ₦10,000,000</span>
-                                </div>
-                            </div>
-                            <div class="w-full space-y-2 text-xs">
-                                <div class="flex justify-between p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                                    <span class="text-slate-300">✅ Tunde O. (Verified Deposit)</span>
-                                    <span class="text-slate-400">₦500,000</span>
-                                </div>
-                                <div class="flex justify-between p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                                    <span class="text-slate-300">✅ Chioma K. (Verified Deposit)</span>
-                                    <span class="text-slate-400">₦500,000</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <p class="mt-3 text-center text-xs text-slate-400 lg:text-left">Live progress tracking, verified receipts, and multi-sig release rules.</p>
-                </div>
             </div>
-        </div>
-    </section>
+        </section>
+
+            <!-- Live Impact Projects -->
+            <section class="border-t border-slate-800/80 py-16 sm:py-20 bg-slate-900/50">
+                <div class="max-w-6xl mx-auto px-4 sm:px-6">
+                    <div class="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
+                        <div>
+                            <span class="text-xs font-semibold text-indigo-400 uppercase tracking-wider">Social Impact</span>
+                            <h2 class="text-2xl sm:text-3xl font-bold text-white mt-1">Active causes</h2>
+                            <p class="text-slate-400 text-sm sm:text-base mt-2">Support real projects with transparent locked vaults.</p>
+                        </div>
+                        <a href="{{ route('impact.index') }}" class="inline-flex items-center text-sm font-semibold text-indigo-400 hover:text-indigo-300 transition">
+                            See all impact projects →
+                        </a>
+                    </div>
+
+                    @php
+                        $impactProjects = \App\Models\Project::where('project_type', 'impact')
+                            ->whereIn('status', ['active', 'goal_reached'])
+                            ->whereNotNull('slug')
+                            ->where('slug', '!=', '')
+                            ->with('vault', 'creator')
+                            ->latest()
+                            ->take(3)
+                            ->get();
+                    @endphp
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        @forelse($impactProjects as $p)
+                            <a href="{{ route('impact.show', $p->slug) }}"
+                            class="bg-slate-900 border border-slate-800 rounded-2xl p-5 hover:border-slate-700 transition block">
+                                <div class="flex justify-between items-start mb-3">
+                                    <span class="bg-emerald-500/10 text-emerald-400 text-xs font-medium px-2.5 py-1 rounded-full">Impact</span>
+                                    <span class="text-xs text-slate-400">{{ $p->impact_category ?? 'Cause' }}</span>
+                                </div>
+                                <h3 class="font-bold text-white text-base line-clamp-2">{{ $p->title }}</h3>
+                                <p class="text-slate-400 text-xs mt-2">by {{ $p->creator->name }}</p>
+                                <div class="mt-4 pt-4 border-t border-slate-800">
+                                    <div class="flex justify-between text-xs text-slate-300">
+                                        <span>Raised</span>
+                                        <span class="font-semibold text-emerald-400">₦{{ number_format($p->vault->balance ?? 0) }}</span>
+                                    </div>
+                                    <div class="mt-1 text-xs text-slate-500">of ₦{{ number_format($p->goal_amount) }}</div>
+                                </div>
+                            </a>
+                        @empty
+                            <p class="text-slate-400 col-span-3 text-center py-8">No impact projects yet. Be the first to start one.</p>
+                        @endforelse
+                    </div>
+                </div>
+            </section>
 
     <!-- Ajo Discovery Marketplace Preview -->
     <section class="border-t border-slate-800/80 py-16 sm:py-20 bg-slate-900/50" id="discover">

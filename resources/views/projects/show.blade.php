@@ -3,6 +3,11 @@
         <h2 class="font-semibold text-xl text-gray-800 dark:text-gray-100">
             {{ $project->title }}
         </h2>
+        @if($project->isImpact())
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Impact</span>
+        @elseif($project->isInvestment())
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">Investment</span>
+        @endif
     </x-slot>
 
     <div class="py-8">
@@ -83,11 +88,97 @@
 
                     @if($vaultLocked)
                         <p class="text-xs text-amber-600 dark:text-amber-400">
-                            Vault is locked: contributions can be received, withdrawals are blocked until claim is approved by all donors.
+                            @if($project->isImpact())
+                                Vault is locked. Creator or team admin can release funds. Donor votes are optional.
+                            @else
+                                Vault is locked: contributions can be received, withdrawals are blocked until claim is approved by all donors.
+                            @endif
                         </p>
                     @endif
                 </div>
             </div>
+
+            @if($project->isImpact())
+                <div class="bg-emerald-50 dark:bg-emerald-900/20 rounded-2xl border border-emerald-200 dark:border-emerald-800 p-5 mb-6">
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-600 text-white">
+                            Impact
+                        </span>
+                        @if($project->impact_category)
+                            <span class="text-xs font-medium text-emerald-700 dark:text-emerald-300 capitalize">
+                                {{ str_replace('_', ' ', $project->impact_category) }}
+                            </span>
+                        @endif
+                    </div>
+                    <p class="text-sm text-emerald-800 dark:text-emerald-200">
+                        Transparent cause vault. Every confirmed contribution is visible. Creator or team admin can release funds. Donor votes are optional.
+                    </p>
+                    @if($project->public_donor_feed)
+                        <p class="text-xs text-emerald-600 dark:text-emerald-400 mt-2">Public donor feed is on.</p>
+                    @endif
+                </div>
+            @endif
+
+            @if($project->isInvestment())
+                @php
+                    $sold = $project->units_sold ?? 0;
+                    $total = $project->total_units ?? 1;
+                    $unitProgress = $total > 0 ? round(($sold / $total) * 100) : 0;
+                @endphp
+
+                <div class="bg-blue-50 dark:bg-blue-900/20 rounded-2xl border border-blue-200 dark:border-blue-800 p-5 mb-6">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-600 text-white">Investment</span>
+                        @if($project->investment_category)
+                            <span class="text-xs font-medium text-blue-700 dark:text-blue-300 capitalize">
+                                {{ str_replace('_', ' ', $project->investment_category) }}
+                            </span>
+                        @endif
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4 text-sm mb-4">
+                        <div>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">Unit price</p>
+                            <p class="font-semibold text-gray-900 dark:text-white">₦{{ number_format($project->unit_price, 0) }}</p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">Units sold</p>
+                            <p class="font-semibold text-gray-900 dark:text-white">{{ $sold }} / {{ $total }}</p>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <div class="flex justify-between text-xs text-gray-500 dark:text-gray-400 mb-1">
+                            <span>{{ $unitProgress }}% filled</span>
+                            @if($project->maturity_date)
+                                <span>Maturity {{ $project->maturity_date->format('d M Y') }}</span>
+                            @endif
+                        </div>
+                        <div class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2.5">
+                            <div class="bg-blue-500 h-2.5 rounded-full" style="width: {{ $unitProgress }}%"></div>
+                        </div>
+                    </div>
+
+                    @if($sold < $total && $project->status === 'active')
+                        <form method="POST" action="{{ route('projects.units.buy', [$team->slug, $project->id]) }}" class="space-y-3">
+                            @csrf
+                            <div class="flex items-center gap-3">
+                                <input type="number" name="units" min="1" max="{{ $total - $sold }}" value="1" required
+                                    class="w-24 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-xl px-3 py-2 text-sm">
+                                <button type="submit"
+                                        class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-5 py-2 rounded-xl">
+                                    Buy units
+                                </button>
+                            </div>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">
+                                ₦{{ number_format($project->unit_price, 0) }} per unit
+                            </p>
+                        </form>
+                    @else
+                        <p class="text-sm text-blue-700 dark:text-blue-300 font-medium">All units sold.</p>
+                    @endif
+                </div>
+            @endif
 
            @if($project->project_type === 'rotational')
                 @php
@@ -307,10 +398,14 @@
                     @endif
 
                     <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">
-                        Approvals: {{ $pendingAction->votes->where('vote', 'approve')->count() }} / {{ $donorCount }} donors
+                        @if($project->isImpact())
+                            Donor votes (optional): {{ $pendingAction->votes->where('vote', 'approve')->count() }}
+                        @else
+                            Approvals: {{ $pendingAction->votes->where('vote', 'approve')->count() }} / {{ $donorCount }} donors
+                        @endif
                     </p>
 
-                    @if($isDonor)
+                    @if($isDonor || ($project->isImpact() && ($isAdmin || $isCreator)))
                         @if(!$myVote)
                             <div class="flex gap-2">
                                 <form method="POST" action="{{ route('projects.actions.vote', [$team->slug, $project->id, $pendingAction->id]) }}" class="flex-1">
@@ -346,11 +441,18 @@
             @endif
 
             {{-- Creator: request claim / terminate --}}
-            @if($isCreator && $vaultLocked && !$pendingAction && $donorCount > 0)
+            {{-- Creator or Admin: request claim / terminate --}}
+            @if(($isCreator || $isAdmin) && $vaultLocked && !$pendingAction && ($project->isImpact() || $donorCount > 0))
                 <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-5 mb-6">
-                    <h3 class="font-semibold text-gray-900 dark:text-white mb-3">Open Vault</h3>
+                    <h3 class="font-semibold text-gray-900 dark:text-white mb-3">
+                        {{ $project->isImpact() ? 'Release Funds (Impact)' : 'Open Vault' }}
+                    </h3>
                     <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">
-                        All confirmed donors must approve before funds can leave the vault.
+                        @if($project->isImpact())
+                            Creator or team admin can release. Donor votes are optional and do not block the release.
+                        @else
+                            All confirmed donors must approve before funds can leave the vault.
+                        @endif
                     </p>
 
                     <form method="POST" action="{{ route('projects.actions.store', [$team->slug, $project->id]) }}" class="space-y-4">
@@ -377,8 +479,8 @@
                         </div>
                         <button type="submit"
                                 class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-3 rounded-xl"
-                                onclick="return confirm('Donors will be asked to approve. Continue?')">
-                            Submit for Donor Approval
+                                onclick="return confirm('{{ $project->isImpact() ? 'Submit release request for this Impact project?' : 'Donors will be asked to approve. Continue?' }}')">
+                            {{ $project->isImpact() ? 'Submit Release Request' : 'Submit for Donor Approval' }}
                         </button>
                     </form>
                 </div>
@@ -436,14 +538,24 @@
                 </div>
             @endif
 
-            <!-- Contributions list -->
-            <h3 class="font-semibold text-gray-900 dark:text-white mb-3">Contributions</h3>
+            <!-- Contributions / Donor feed -->
+            <h3 class="font-semibold text-gray-900 dark:text-white mb-3">
+                @if($project->isImpact() && $project->public_donor_feed)
+                    Donor Feed
+                @else
+                    Contributions
+                @endif
+            </h3>
             <div class="space-y-3 mb-6">
                 @forelse($contributions as $c)
                     <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden">
                         <div class="p-4 flex justify-between items-start gap-3">
                             <div>
-                                <p class="font-medium text-gray-900 dark:text-white">{{ $c->user->name }}</p>
+                                @if($project->isImpact() && $project->allow_anonymous && $c->user_id !== auth()->id() && !($isAdmin || $isCreator))
+                                    <p class="font-medium text-gray-900 dark:text-white">Anonymous</p>
+                                @else
+                                    <p class="font-medium text-gray-900 dark:text-white">{{ $c->user->name }}</p>
+                                @endif
                                 <p class="text-sm text-gray-500 dark:text-gray-400">{{ $c->created_at->format('d M Y') }}</p>
                             </div>
                             <div class="text-right">
@@ -461,7 +573,7 @@
                         @php
                             $proof = $c->proof_path ?: $c->proof_of_payment;
                         @endphp
-                        @if($proof)
+                        @if($proof && ($isAdmin || $isCreator || $c->user_id === auth()->id()))
                             <div class="px-4 pb-3">
                                 <a href="{{ asset('storage/' . $proof) }}" target="_blank"
                                 class="text-sm text-indigo-600 dark:text-indigo-400 hover:underline">

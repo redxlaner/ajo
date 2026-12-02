@@ -10,6 +10,10 @@ class Project extends Model
         'community_id',
         'creator_id',
         'title',
+        'slug',                    // ← add
+        'beneficiary_name',        // ← add
+        'external_url',            // ← add
+        'why_ajo',                 // ← add
         'description',
         'goal_amount',
         'deadline',
@@ -33,7 +37,15 @@ class Project extends Model
         'grace_days',
         'late_fee',
         'missed_payment_action',
-            ];
+        'impact_category',
+        'allow_anonymous',
+        'public_donor_feed',
+        'unit_price',
+        'total_units',
+        'units_sold',
+        'investment_category',
+        'maturity_date',
+    ];
 
     
         protected $casts = [
@@ -41,6 +53,10 @@ class Project extends Model
             'contribution_amount' => 'decimal:2',
             'goal_amount' => 'decimal:2',
             'deadline' => 'date',
+            'allow_anonymous' => 'boolean',
+            'public_donor_feed' => 'boolean',
+            'maturity_date' => 'date',
+            'unit_price' => 'decimal:2',
         ];
     
 
@@ -112,5 +128,15 @@ class Project extends Model
     public function isGoal(): bool
     {
         return $this->project_type === 'goal';
+    }
+
+    public function isImpact(): bool
+    {
+        return $this->project_type === 'impact';
+    }
+
+    public function isInvestment(): bool
+    {
+        return $this->project_type === 'investment';
     }
 }

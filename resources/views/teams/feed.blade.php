@@ -107,6 +107,43 @@
                 </div>
             @endif
 
+            {{-- Featured Impact / Investment --}}
+            @php
+                $featuredImpact = $team->projects()
+                    ->whereIn('project_type', ['impact', 'investment'])
+                    ->whereIn('status', ['active', 'goal_reached'])
+                    ->latest()
+                    ->first();
+            @endphp
+            @if($featuredImpact)
+                <div class="bg-white dark:bg-gray-900 rounded-2xl border border-emerald-200 dark:border-emerald-800 p-4 shadow-sm">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
+                                {{ $featuredImpact->isImpact() ? 'Impact' : 'Investment' }}
+                            </p>
+                            <h3 class="font-semibold text-gray-900 dark:text-white mt-0.5">{{ $featuredImpact->title }}</h3>
+                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                                ₦{{ number_format($featuredImpact->vault->balance ?? 0, 0) }} raised
+                                @if($featuredImpact->goal_amount)
+                                    · Goal ₦{{ number_format($featuredImpact->goal_amount, 0) }}
+                                @endif
+                            </p>
+                        </div>
+                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 shrink-0">
+                            {{ ucfirst($featuredImpact->project_type) }}
+                        </span>
+                    </div>
+                    <div class="mt-3">
+                        <a href="{{ route('projects.show', [$team->slug, $featuredImpact->id]) }}"
+                        class="inline-flex items-center text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">
+                            View project
+                            <svg class="w-3.5 h-3.5 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                        </a>
+                    </div>
+                </div>
+            @endif
+
             {{-- Admin Invite Card --}}
             @if(($isAdmin ?? false) && $team->invitesOpen())
                 @php

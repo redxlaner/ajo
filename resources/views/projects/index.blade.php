@@ -35,6 +35,11 @@
                         <div class="flex justify-between items-start gap-3 mb-3">
                             <div>
                                 <h3 class="font-semibold text-gray-900 dark:text-white">{{ $project->title }}</h3>
+                                @if($project->isImpact())
+                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 ml-2">Impact</span>
+                                @elseif($project->isInvestment())
+                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300 ml-2">Investment</span>
+                                @endif
                                 <p class="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
                                     by {{ $project->creator->name }}
                                     @if($project->deadline)

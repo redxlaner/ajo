@@ -241,6 +241,139 @@ Route::get('/learn/{slug}', function ($slug) {
 Route::view('/privacy', 'privacy')->name('privacy');
 Route::view('/terms', 'terms')->name('terms');
 
+// Public Impact projects
+Route::prefix('impact')->name('impact.')->group(function () {
+
+    // List public Impact projects
+    Route::get('/', function () {
+        $projects = \App\Models\Project::where('project_type', 'impact')
+            ->whereIn('status', ['active', 'goal_reached', 'completed'])
+            ->with('creator', 'vault')
+            ->latest()
+            ->paginate(12);
+
+        return view('impact.index', compact('projects'));
+    })->name('index');
+
+    // Create (auth only)
+    Route::middleware('auth')->group(function () {
+        Route::get('/create', function () {
+            return view('impact.create');
+        })->name('create');
+
+        Route::post('/', function (\Illuminate\Http\Request $request) {
+            $validated = $request->validate([
+                'title' => 'required|string|max:255',
+                'description' => 'nullable|string',
+                'goal_amount' => 'required|numeric|min:1000',
+                'impact_category' => 'nullable|string|max:100',
+                'deadline' => 'nullable|date|after:today',
+                'cover_image' => 'nullable|image|max:2048',
+                'public_donor_feed' => 'boolean',
+                'allow_anonymous' => 'boolean',
+                'beneficiary_name' => 'nullable|string|max:255',
+                'external_url' => 'nullable|url|max:500',
+                'why_ajo' => 'nullable|string|max:1000',
+            ]);
+
+            $slug = \Illuminate\Support\Str::slug($validated['title']);
+            $original = $slug;
+            $i = 1;
+            while (\App\Models\Project::where('slug', $slug)->exists()) {
+                $slug = $original . '-' . $i++;
+            }
+
+            $project = \App\Models\Project::create([
+                'creator_id' => $request->user()->id,
+                'community_id' => null,
+                'project_type' => 'impact',
+                'title' => $validated['title'],
+                'slug' => $slug,                          // ← this was missing
+                'beneficiary_name' => $validated['beneficiary_name'] ?? null,
+                'external_url' => $validated['external_url'] ?? null,
+                'description' => $validated['description'] ?? null,
+                'why_ajo' => $validated['why_ajo'] ?? null,
+                'goal_amount' => $validated['goal_amount'],
+                'impact_category' => $validated['impact_category'] ?? null,
+                'deadline' => $validated['deadline'] ?? null,
+                'public_donor_feed' => $request->boolean('public_donor_feed'),
+                'allow_anonymous' => $request->boolean('allow_anonymous'),
+                'status' => 'active',
+            ]);
+
+            if ($request->hasFile('cover_image')) {
+                $project->update([
+                    'cover_image' => $request->file('cover_image')->store('impact_covers', 'public'),
+                ]);
+            }
+
+            $project->vault()->create([
+                'balance' => 0,
+                'status' => 'locked',
+            ]);
+
+            return redirect()->route('impact.show', $project->slug)
+                ->with('message', 'Impact project created.');
+        })->name('store');
+    });
+
+    // Public show (slug)
+    Route::get('/{slug}', function ($slug) {
+        $project = \App\Models\Project::where('project_type', 'impact')
+            ->where('slug', $slug)
+            ->with(['creator', 'vault', 'contributions.user'])
+            ->firstOrFail();
+
+        $contributions = $project->contributions()
+            ->with('user')
+            ->latest()
+            ->get();
+
+        $bank = [
+            'label' => 'Ajo Impact (locked vault)',
+            'bank_name' => \App\Models\Setting::get('bank_name'),
+            'account_number' => \App\Models\Setting::get('account_number'),
+            'account_name' => \App\Models\Setting::get('account_name'),
+            'source' => 'platform',
+        ];
+
+        $isCreator = auth()->guard()->user()?->getAuthIdentifier() === $project->creator_id;
+        $isDonor = auth()->guard()->check() && $project->confirmedContributions()
+            ->where('user_id', auth()->guard()->user()->getAuthIdentifier())->exists();
+
+        return view('impact.show', compact(
+            'project', 'contributions', 'bank', 'isCreator', 'isDonor'
+        ));
+    })->name('show');
+
+    // Contribute (slug)
+    Route::middleware('auth')->post('/{slug}/contribute', function (\Illuminate\Http\Request $request, $slug) {
+        $project = \App\Models\Project::where('project_type', 'impact')
+            ->where('slug', $slug)
+            ->firstOrFail();
+
+        if ($project->vault->status !== 'locked') {
+            return back()->with('error', 'This vault is no longer accepting contributions.');
+        }
+
+        $validated = $request->validate([
+            'amount' => 'required|numeric|min:100',
+            'proof_of_payment' => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120',
+        ]);
+
+        $proofPath = $request->file('proof_of_payment')->store('impact_proofs', 'public');
+
+        $project->contributions()->create([
+            'user_id' => auth()->guard()->user()->getAuthIdentifier(),
+            'amount' => $validated['amount'],
+            'proof_of_payment' => $proofPath,
+            'status' => 'pending',
+        ]);
+
+        return back()->with('message', 'Contribution submitted. Waiting for creator confirmation.');
+    })->name('contribute');
+});
+
 Route::middleware('auth')->group(function () {
 
     // Profile
@@ -980,18 +1113,26 @@ Route::get('/teams/{slug}/projects', function ($slug) {
     $team = \App\Models\Community::where('slug', $slug)->firstOrFail();
     $user = \Illuminate\Support\Facades\Auth::user();
 
-    // Not logged in → login, then return here
     if (!$user) {
         return redirect()->guest(route('login'));
     }
 
-    // Logged in but not a member → join page
     if (!$team->isMember($user)) {
         return redirect()->route('teams.join-link', $slug)
             ->with('message', 'Join the team first to see its projects.');
     }
 
-    $projects = $team->projects()->with('vault', 'creator', 'payoutSlots')->latest()->get();
+    $projects = $team->projects()
+        ->with('vault', 'creator', 'payoutSlots')
+        ->orderByRaw("CASE 
+            WHEN project_type = 'impact' THEN 1 
+            WHEN project_type = 'investment' THEN 2 
+            WHEN project_type = 'goal' THEN 3 
+            ELSE 4 
+        END")
+        ->latest()
+        ->get();
+
     $isAdmin = $team->isAdmin($user);
 
     return view('projects.index', compact('team', 'projects', 'isAdmin'));
@@ -1011,14 +1152,17 @@ Route::post('/teams/{slug}/projects', function (Illuminate\Http\Request $request
     $user = \Illuminate\Support\Facades\Auth::user();
     if (!$user || !$team->isMember($user)) abort(403);
 
-    $isRotational = $request->input('project_type') === 'rotational';
+    $type = $request->input('project_type');
+    $isRotational = $type === 'rotational';
+    $isImpact = $type === 'impact';
+    $isInvestment = $type === 'investment';
 
     $validated = $request->validate([
         'title' => 'required|string|max:200',
         'description' => 'nullable|string|max:5000',
-        'project_type' => 'required|in:goal,rotational',
+        'project_type' => 'required|in:goal,rotational,impact,investment',
         'visibility' => 'required|in:public,private',
-        'goal_amount' => $isRotational ? 'nullable|numeric|min:0' : 'required|numeric|min:1000',
+        'goal_amount' => ($isRotational || $isInvestment) ? 'nullable|numeric|min:0' : 'required|numeric|min:1000',
         'deadline' => 'nullable|date|after:today',
         'cover_image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         'contribution_amount' => $isRotational ? 'required|numeric|min:100' : 'nullable|numeric',
@@ -1028,6 +1172,15 @@ Route::post('/teams/{slug}/projects', function (Illuminate\Http\Request $request
         'grace_days' => 'nullable|integer|min:0|max:14',
         'late_fee' => 'nullable|numeric|min:0',
         'missed_payment_action' => 'nullable|in:mark,fine,remove',
+        // Impact
+        'impact_category' => $isImpact ? 'required|in:education,health,community,welfare,other' : 'nullable',
+        'allow_anonymous' => 'nullable|boolean',
+        'public_donor_feed' => 'nullable|boolean',
+        // Investment
+        'unit_price' => $isInvestment ? 'required|numeric|min:100' : 'nullable|numeric',
+        'total_units' => $isInvestment ? 'required|integer|min:1' : 'nullable|integer',
+        'investment_category' => $isInvestment ? 'required|in:real_estate,agri,trade,other' : 'nullable',
+        'maturity_date' => 'nullable|date|after:today',
     ]);
 
     $cover = null;
@@ -1054,16 +1207,24 @@ Route::post('/teams/{slug}/projects', function (Illuminate\Http\Request $request
         'grace_days' => $validated['grace_days'] ?? 3,
         'late_fee' => $validated['late_fee'] ?? 0,
         'missed_payment_action' => $validated['missed_payment_action'] ?? 'mark',
+        // Impact
+        'impact_category' => $validated['impact_category'] ?? null,
+        'allow_anonymous' => $request->boolean('allow_anonymous'),
+        'public_donor_feed' => $request->boolean('public_donor_feed', true),
+        // Investment
+        'unit_price' => $validated['unit_price'] ?? null,
+        'total_units' => $validated['total_units'] ?? null,
+        'units_sold' => 0,
+        'investment_category' => $validated['investment_category'] ?? null,
+        'maturity_date' => $validated['maturity_date'] ?? null,
     ]);
 
-    // Locked vault (still useful for goal projects; optional for circles)
     \App\Models\ProjectVault::create([
         'project_id' => $project->id,
         'balance' => 0,
         'status' => 'locked',
     ]);
 
-    // Auto-create open slots for rotational / circle projects
     if ($project->project_type === 'rotational' && $project->slots_total) {
         $start = $project->start_date ? \Carbon\Carbon::parse($project->start_date) : now();
         for ($i = 1; $i <= $project->slots_total; $i++) {
@@ -1082,22 +1243,32 @@ Route::post('/teams/{slug}/projects', function (Illuminate\Http\Request $request
         }
     }
 
+    $typeLabel = match ($project->project_type) {
+        'rotational' => 'Circle · ₦' . number_format($project->contribution_amount, 0) . ' · ' . $project->frequency,
+        'impact' => 'Impact · ' . ucfirst($project->impact_category ?? 'community'),
+        'investment' => 'Investment · ₦' . number_format($project->unit_price, 0) . '/unit · ' . $project->total_units . ' units',
+        default => 'Goal ₦' . number_format($project->goal_amount, 0),
+    };
+
     \App\Models\Activity::log([
         'user_id' => $user->id,
         'community_id' => $team->id,
         'project_id' => $project->id,
         'type' => 'project_created',
         'title' => $user->name . ' launched “' . $project->title . '”',
-        'body' => $project->project_type === 'rotational'
-            ? 'Circle · ₦' . number_format($project->contribution_amount, 0) . ' · ' . $project->frequency
-            : 'Goal ₦' . number_format($project->goal_amount, 0),
+        'body' => $typeLabel,
         'url' => route('projects.show', [$team->slug, $project->id]),
     ]);
 
+    $message = match ($project->project_type) {
+        'rotational' => 'Circle created. Slots are open.',
+        'impact' => 'Impact project created. Vault is locked and ready.',
+        'investment' => 'Investment project created. Units are ready for purchase.',
+        default => 'Project created. Vault is locked and ready to receive contributions.',
+    };
+
     return redirect()->route('projects.show', [$team->slug, $project->id])
-        ->with('message', $project->project_type === 'rotational'
-            ? 'Circle created. Slots are open.'
-            : 'Project created. Vault is locked and ready to receive contributions.');
+        ->with('message', $message);
 })->middleware('throttle:create-project')->name('projects.store');
 
 // Show project
@@ -1373,21 +1544,23 @@ Route::get('/teams/{slug}/projects/{id}', function ($slug, $id) {
     // Creator requests claim or terminate
     Route::post('/teams/{slug}/projects/{id}/actions', function (Illuminate\Http\Request $request, $slug, $id) {
         $team = \App\Models\Community::where('slug', $slug)->firstOrFail();
-        if (!$team->isMember(\Illuminate\Support\Facades\Auth::user())) abort(403);
+        $user = \Illuminate\Support\Facades\Auth::user();
+
+        if (!$team->isMember($user)) abort(403);
 
         $project = $team->projects()->with('vault')->findOrFail($id);
 
-        if ($project->creator_id !== \Illuminate\Support\Facades\Auth::id()) {
-            abort(403, 'Only the project creator can request this.');
+        // Creator or team admin can request
+        if ($project->creator_id !== $user->id && !$team->isAdmin($user)) {
+            abort(403, 'Only the project creator or a team admin can request this.');
         }
 
         if (!$project->vault || $project->vault->status !== 'locked') {
             return back()->with('error', 'Vault is not locked.');
         }
 
-        // No overlapping pending action
         if ($project->vaultActions()->where('status', 'pending')->exists()) {
-            return back()->with('error', 'There is already a pending request waiting for donor votes.');
+            return back()->with('error', 'There is already a pending request.');
         }
 
         $validated = $request->validate([
@@ -1397,7 +1570,11 @@ Route::get('/teams/{slug}/projects/{id}', function ($slug, $id) {
         ]);
 
         $donorCount = $project->confirmedContributions()->distinct('user_id')->count('user_id');
-        if ($donorCount === 0) {
+
+        // Impact projects: lighter rules — donor votes optional
+        $isImpact = $project->isImpact();
+
+        if (!$isImpact && $donorCount === 0) {
             return back()->with('error', 'No confirmed donors yet. Cannot open vault.');
         }
 
@@ -1411,130 +1588,74 @@ Route::get('/teams/{slug}/projects/{id}', function ($slug, $id) {
 
         $action = \App\Models\VaultAction::create([
             'project_id' => $project->id,
-            'requested_by' => $request->user()->id,
+            'requested_by' => $user->id,
             'type' => $validated['type'],
             'amount' => $amount,
             'note' => $validated['note'] ?? null,
             'status' => 'pending',
+            'is_impact' => $isImpact, // optional column if you want to track it
         ]);
 
         $project->update(['status' => 'claim_pending']);
 
-        // TODO: notify all donors
+        // Notify donors (optional for Impact)
         $action->load('project.community');
         $donorIds = $project->confirmedContributions()->pluck('user_id')->unique();
-        \App\Models\User::whereIn('id', $donorIds)->get()->each(function ($user) use ($action) {
-            $user->notify(new \App\Notifications\VaultActionRequested($action));
+        \App\Models\User::whereIn('id', $donorIds)->get()->each(function ($donor) use ($action) {
+            $donor->notify(new \App\Notifications\VaultActionRequested($action));
         });
 
-        return back()->with('message', 'Request submitted. All donors must approve before the vault can open.');
+        $message = $isImpact
+            ? 'Impact release request submitted. Donor votes are optional.'
+            : 'Request submitted. All donors must approve before the vault can open.';
+
+        return back()->with('message', $message);
     })->name('projects.actions.store');
 
     // Donor votes
     Route::post('/teams/{slug}/projects/{projectId}/actions/{actionId}/vote', function (Illuminate\Http\Request $request, $slug, $projectId, $actionId) {
-        $team = \App\Models\Community::where('slug', $slug)->firstOrFail();
-        if (!$team->isMember($request->user())) abort(403);
+    $team = \App\Models\Community::where('slug', $slug)->firstOrFail();
+    $user = $request->user();
 
-        $project = $team->projects()->with('vault')->findOrFail($projectId);
-        $action = $project->vaultActions()->where('id', $actionId)->where('status', 'pending')->firstOrFail();
+    if (!$team->isMember($user)) abort(403);
 
-        $isDonor = $project->confirmedContributions()
-            ->where('user_id', $request->user()->getAuthIdentifier())
-            ->exists();
+    $project = $team->projects()->with('vault')->findOrFail($projectId);
+    $action = $project->vaultActions()->where('id', $actionId)->where('status', 'pending')->firstOrFail();
 
-        if (!$isDonor) {
-            abort(403, 'Only confirmed donors can vote.');
-        }
+    $isDonor = $project->confirmedContributions()
+        ->where('user_id', $user->getAuthIdentifier())
+        ->exists();
 
-        $validated = $request->validate([
-            'vote' => 'required|in:approve,reject',
-        ]);
+    $isImpact = $project->isImpact();
+    $isAdminOrCreator = $project->creator_id === $user->id || $team->isAdmin($user);
 
-        \App\Models\VaultActionVote::updateOrCreate(
-            [
-                'vault_action_id' => $action->id,
-                'user_id' => $request->user()->getAuthIdentifier(),
-            ],
-            ['vote' => $validated['vote']]
-        );
+    // Allow vote if donor, or if Impact + admin/creator
+    if (!$isDonor && !($isImpact && $isAdminOrCreator)) {
+        abort(403, 'Only confirmed donors can vote.');
+    }
 
-                $action->refresh();
+    $validated = $request->validate([
+        'vote' => 'required|in:approve,reject',
+    ]);
 
-        if ($action->hasRejection()) {
-            $action->update([
-                'status' => 'rejected',
-                'resolved_at' => now(),
-            ]);
-            $project->update([
-                'status' => $project->vault->balance >= $project->goal_amount ? 'goal_reached' : 'active',
-            ]);
-
-            $action->load('project.community');
-            $notifyIds = $project->confirmedContributions()->pluck('user_id')->push($project->creator_id)->unique();
-            \App\Models\User::whereIn('id', $notifyIds)->get()->each(function ($user) use ($action) {
-                $user->notify(new \App\Notifications\VaultActionResolved($action));
-            });
-
-            return back()->with('error', 'A donor rejected this request. Vault remains locked.');
-        }
-
-        if (! $action->allDonorsApproved()) {
-            return back()->with('message', 'Vote recorded. Waiting for other donors.');
-        }
-
-        // ---- All donors approved ----
-        $vault = $project->vault;
-        $gross = (float) ($action->amount ?: $vault->balance);
-        $gross = min($gross, (float) $vault->balance);
-
-        if ($gross <= 0) {
-            return back()->with('error', 'Nothing to release.');
-        }
-
-        $rate = (float) \App\Models\Setting::get('platform_fee_rate', 0.05);
-        $fee = round($gross * $rate, 2);
-        $net = $gross - $fee;
-
-        // ONLY place vault balance decreases
-        $vault->decrement('balance', $gross);
-
-        $action->update([
-            'status' => 'approved',
-            'amount' => $gross,
-            'resolved_at' => now(),
-            'fee_amount' => $fee,
-            'net_amount' => $net,
-        ]);
-
-        $vault->update([
-            'status' => 'unlocked',
-            'opened_at' => now(),
-        ]);
-
-        $project->update([
-            'status' => $action->type === 'terminate' ? 'terminated' : 'completed',
-        ]);
-
-        if ($action->type !== 'terminate') {
-            \App\Models\Activity::log([
-                'user_id' => request()->user()->getAuthIdentifier(),
-                'community_id' => $team->id,
-                'type' => 'milestone',
-                'title' => 'Project completed: ' . $project->title,
-                'body' => 'Vault unlocked · ₦' . number_format($net, 2) . ' net after fee',
-                'url' => route('projects.show', [$team->slug, $project->id]),
-            ]);
-        }
-
-        \App\Models\PlatformFee::create([
+    \App\Models\VaultActionVote::updateOrCreate(
+        [
             'vault_action_id' => $action->id,
-            'project_id' => $project->id,
-            'community_id' => $project->community_id,
-            'gross_amount' => $gross,
-            'fee_rate' => $rate,
-            'fee_amount' => $fee,
-            'net_amount' => $net,
-            'status' => 'recorded',
+            'user_id' => $user->getAuthIdentifier(),
+        ],
+        ['vote' => $validated['vote']]
+    );
+
+    $action->refresh();
+
+    // Rejection always stops the request (both Impact and regular)
+    if ($action->hasRejection()) {
+        $action->update([
+            'status' => 'rejected',
+            'resolved_at' => now(),
+        ]);
+        $project->update([
+            'status' => $project->vault->balance >= $project->goal_amount ? 'goal_reached' : 'active',
         ]);
 
         $action->load('project.community');
@@ -1543,11 +1664,93 @@ Route::get('/teams/{slug}/projects/{id}', function ($slug, $id) {
             $user->notify(new \App\Notifications\VaultActionResolved($action));
         });
 
-        return back()->with(
-            'message',
-            'All donors approved. Vault unlocked. Fee ₦' . number_format($fee, 2) . '. Net ₦' . number_format($net, 2) . '.'
-        );
-    })->name('projects.actions.vote');
+        return back()->with('error', 'A donor rejected this request. Vault remains locked.');
+    }
+
+    // === Impact: admin/creator can complete immediately ===
+    if ($isImpact && $isAdminOrCreator && $validated['vote'] === 'approve') {
+        // Jump straight to completion
+        goto complete_action;
+    }
+
+    // Regular projects: wait for all donors
+    if (! $isImpact && ! $action->allDonorsApproved()) {
+        return back()->with('message', 'Vote recorded. Waiting for other donors.');
+    }
+
+    // Impact but not admin/creator vote → just record
+    if ($isImpact && !($isAdminOrCreator && $validated['vote'] === 'approve')) {
+        return back()->with('message', 'Vote recorded. Impact releases can be completed by the creator or a team admin.');
+    }
+
+    complete_action:
+
+    // ---- Complete the action ----
+    $vault = $project->vault;
+    $gross = (float) ($action->amount ?: $vault->balance);
+    $gross = min($gross, (float) $vault->balance);
+
+    if ($gross <= 0) {
+        return back()->with('error', 'Nothing to release.');
+    }
+
+    $rate = (float) \App\Models\Setting::get('platform_fee_rate', 0.05);
+    $fee = round($gross * $rate, 2);
+    $net = $gross - $fee;
+
+    $vault->decrement('balance', $gross);
+
+    $action->update([
+        'status' => 'approved',
+        'amount' => $gross,
+        'resolved_at' => now(),
+        'fee_amount' => $fee,
+        'net_amount' => $net,
+    ]);
+
+    $vault->update([
+        'status' => 'unlocked',
+        'opened_at' => now(),
+    ]);
+
+    $project->update([
+        'status' => $action->type === 'terminate' ? 'terminated' : 'completed',
+    ]);
+
+    if ($action->type !== 'terminate') {
+        \App\Models\Activity::log([
+            'user_id' => $user->getAuthIdentifier(),
+            'community_id' => $team->id,
+            'type' => 'milestone',
+            'title' => 'Project completed: ' . $project->title,
+            'body' => 'Vault unlocked · ₦' . number_format($net, 2) . ' net after fee',
+            'url' => route('projects.show', [$team->slug, $project->id]),
+        ]);
+    }
+
+    \App\Models\PlatformFee::create([
+        'vault_action_id' => $action->id,
+        'project_id' => $project->id,
+        'community_id' => $project->community_id,
+        'gross_amount' => $gross,
+        'fee_rate' => $rate,
+        'fee_amount' => $fee,
+        'net_amount' => $net,
+        'status' => 'recorded',
+    ]);
+
+    $action->load('project.community');
+    $notifyIds = $project->confirmedContributions()->pluck('user_id')->push($project->creator_id)->unique();
+    \App\Models\User::whereIn('id', $notifyIds)->get()->each(function ($user) use ($action) {
+        $user->notify(new \App\Notifications\VaultActionResolved($action));
+    });
+
+    $msg = $isImpact
+        ? 'Impact release completed by admin/creator. Fee ₦' . number_format($fee, 2) . '. Net ₦' . number_format($net, 2) . '.'
+        : 'All donors approved. Vault unlocked. Fee ₦' . number_format($fee, 2) . '. Net ₦' . number_format($net, 2) . '.';
+
+    return back()->with('message', $msg);
+})->name('projects.actions.vote');
 
     // Creator cancels pending action
     Route::post('/teams/{slug}/projects/{projectId}/actions/{actionId}/cancel', function ($slug, $projectId, $actionId) {
@@ -3677,6 +3880,53 @@ Route::post('/teams/{slug}/projects/{projectId}/slots/{slotId}/payout', function
 
     return back()->with('message', 'Payout marked. Slot closed.');
 })->middleware('auth')->name('projects.slots.payout');
+
+Route::post('/teams/{slug}/projects/{projectId}/units/buy', function ($slug, $projectId) {
+    $team = \App\Models\Community::where('slug', $slug)->firstOrFail();
+    $project = $team->projects()->findOrFail($projectId);
+    $user = request()->user();
+
+    abort_unless($team->isMember($user) && $project->isInvestment() && $project->status === 'active', 403);
+
+    $units = (int) request('units');
+    $available = ($project->total_units ?? 0) - ($project->units_sold ?? 0);
+
+    if ($units < 1 || $units > $available) {
+        return back()->with('error', 'Invalid number of units.');
+    }
+
+    $amount = $units * $project->unit_price;
+
+    // For now we just record the purchase and increment units_sold.
+    // You can later connect this to a payment proof flow.
+    $project->increment('units_sold', $units);
+
+    // Optional: create a contribution record
+    \App\Models\ProjectContribution::create([
+        'project_id' => $project->id,
+        'user_id' => $user->id,
+        'amount' => $amount,
+        'status' => 'confirmed',
+        'confirmed_by' => $user->id,
+        'confirmed_at' => now(),
+        'note' => "Bought {$units} unit(s)",
+    ]);
+
+    // Update vault
+    $project->vault->increment('balance', $amount);
+
+    \App\Models\Activity::log([
+        'user_id' => $user->id,
+        'community_id' => $team->id,
+        'project_id' => $project->id,
+        'type' => 'contribution',
+        'title' => $user->name . ' bought ' . $units . ' unit(s) in ' . $project->title,
+        'body' => '₦' . number_format($amount, 0),
+        'url' => route('projects.show', [$team->slug, $project->id]),
+    ]);
+
+    return back()->with('message', "Bought {$units} unit(s). ₦" . number_format($amount, 0) . " added to vault.");
+})->name('projects.units.buy');
 
 });
 
