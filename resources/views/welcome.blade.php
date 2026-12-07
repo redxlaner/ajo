@@ -141,8 +141,6 @@
                     @php
                         $impactProjects = \App\Models\Project::where('project_type', 'impact')
                             ->whereIn('status', ['active', 'goal_reached'])
-                            ->whereNotNull('slug')
-                            ->where('slug', '!=', '')
                             ->with('vault', 'creator')
                             ->latest()
                             ->take(3)
@@ -151,8 +149,8 @@
 
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                         @forelse($impactProjects as $p)
-                            <a href="{{ route('impact.show', $p->slug) }}"
-                            class="bg-slate-900 border border-slate-800 rounded-2xl p-5 hover:border-slate-700 transition block">
+                            <a href="{{ $p->slug ? route('impact.show', $p->slug) : route('projects.show', [$p->community->slug ?? 'team', $p->id]) }}"
+                                 class="bg-slate-900 border border-slate-800 rounded-2xl p-5 hover:border-slate-700 transition flex flex-col justify-between">
                                 <div class="flex justify-between items-start mb-3">
                                     <span class="bg-emerald-500/10 text-emerald-400 text-xs font-medium px-2.5 py-1 rounded-full">Impact</span>
                                     <span class="text-xs text-slate-400">{{ $p->impact_category ?? 'Cause' }}</span>

@@ -346,6 +346,62 @@ Route::prefix('impact')->name('impact.')->group(function () {
         ));
     })->name('show');
 
+    // Public donation (no login required)
+    Route::post('/{slug}/donate', function (\Illuminate\Http\Request $request, $slug) {
+    $project = \App\Models\Project::where('project_type', 'impact')
+        ->where('slug', $slug)
+        ->with('vault')
+        ->firstOrFail();
+
+    if (($project->vault->status ?? 'locked') !== 'locked') {
+        return back()->with('error', 'This cause is no longer accepting donations.');
+    }
+
+    $isAnonymous = $request->boolean('anonymous');
+
+    $rules = [
+        'amount' => 'required|numeric|min:100',
+        'proof_of_payment' => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120',
+        'message' => 'nullable|string|max:500',
+    ];
+
+    if (!$isAnonymous) {
+        $rules['donor_name'] = 'required|string|max:100';
+        $rules['donor_email'] = 'required|email';
+        $rules['donor_phone'] = 'nullable|string|max:20';
+    }
+
+    $validated = $request->validate($rules);
+
+    $proofPath = $request->file('proof_of_payment')->store('impact_proofs', 'public');
+
+    $contribution = $project->contributions()->create([
+    'user_id' => null,
+    'amount' => $validated['amount'],
+    'status' => 'pending',
+    'proof_of_payment' => $proofPath,
+    'donor_name' => $isAnonymous ? null : $request->input('donor_name'),
+    'donor_email' => $isAnonymous ? null : $request->input('donor_email'),
+    'donor_phone' => $isAnonymous ? null : $request->input('donor_phone'),
+    'is_anonymous' => $isAnonymous,
+    'message' => $request->input('message'),
+]);
+
+// Notify admins
+$admins = \App\Models\User::role('admin')->get();
+foreach ($admins as $admin) {
+    $admin->notify(new \App\Notifications\ImpactDonationSubmitted($contribution));
+}
+
+// Notify donor that we received it
+if (!$contribution->is_anonymous && $contribution->donor_email) {
+    \Illuminate\Support\Facades\Notification::route('mail', $contribution->donor_email)
+        ->notify(new \App\Notifications\ImpactDonationReceived($contribution));
+}
+
+return back()->with('message', 'Donation submitted. It will appear after confirmation.');
+})->name('donate');
+
     // Contribute (slug)
     Route::middleware('auth')->post('/{slug}/contribute', function (\Illuminate\Http\Request $request, $slug) {
         $project = \App\Models\Project::where('project_type', 'impact')
@@ -3927,6 +3983,54 @@ Route::post('/teams/{slug}/projects/{projectId}/units/buy', function ($slug, $pr
 
     return back()->with('message', "Bought {$units} unit(s). ₦" . number_format($amount, 0) . " added to vault.");
 })->name('projects.units.buy');
+
+// Confirm donation
+Route::post('/impact/{slug}/contributions/{id}/confirm', function ($slug, $id) {
+    $project = \App\Models\Project::where('project_type', 'impact')->where('slug', $slug)->firstOrFail();
+    $contribution = $project->contributions()->where('id', $id)->where('status', 'pending')->firstOrFail();
+
+    // Only creator or platform admin can confirm
+    abort_unless(
+        request()->user()->getAuthIdentifier() === $project->creator_id || request()->user()->hasRole('admin'),
+        403
+    );
+
+    $contribution->update([
+        'status' => 'confirmed',
+        'confirmed_by' => request()->user()->getAuthIdentifier(),
+        'confirmed_at' => now(),
+    ]);
+
+    $project->vault->increment('balance', $contribution->amount);
+
+    // Notify the donor by email if not anonymous
+    if (!$contribution->is_anonymous && $contribution->donor_email) {
+        \Illuminate\Support\Facades\Notification::route('mail', $contribution->donor_email)
+            ->notify(new \App\Notifications\ImpactDonationConfirmed($contribution));
+    }
+
+    return back()->with('message', 'Donation confirmed and added to vault.');
+})->name('impact.contributions.confirm');
+
+// Reject donation
+Route::post('/impact/{slug}/contributions/{id}/reject', function ($slug, $id) {
+    $project = \App\Models\Project::where('project_type', 'impact')->where('slug', $slug)->firstOrFail();
+    $contribution = $project->contributions()->where('id', $id)->where('status', 'pending')->firstOrFail();
+
+    abort_unless(
+        request()->user()->getAuthIdentifier() === $project->creator_id || request()->user()->hasRole('admin'),
+        403
+    );
+
+    $contribution->update(['status' => 'rejected']);
+
+    if (!$contribution->is_anonymous && $contribution->donor_email) {
+    \Illuminate\Support\Facades\Notification::route('mail', $contribution->donor_email)
+        ->notify(new \App\Notifications\ImpactDonationRejected($contribution));
+    }
+
+    return back()->with('message', 'Donation rejected.');
+})->name('impact.contributions.reject');
 
 });
 
